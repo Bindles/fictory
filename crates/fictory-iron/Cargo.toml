@@ -1,0 +1,24 @@
+[package]
+name = "fictory-iron"
+description = "The Iron ORM adapter for fictory test factories."
+version.workspace = true
+edition.workspace = true
+# Iron requires 1.89. The other fictory crates stay at 1.85.
+rust-version = "1.89"
+license.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+publish = false
+
+[dependencies]
+fictory.workspace = true
+iron = { git = "https://github.com/Bindles/iron", rev = "d02c659c76a6776d67ca464a5c1f702c54b7bea2", default-features = false }
+tokio = { version = "1", features = ["rt"] }
+
+[dev-dependencies]
+fictory = { workspace = true, features = ["derive"] }
+serde = { workspace = true, features = ["derive"] }
+# Iron's model derive names `serde_json` in the code it generates.
+serde_json = "1"

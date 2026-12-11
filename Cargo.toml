@@ -4,6 +4,7 @@ members = [
     "crates/fictory",
     "crates/fictory-derive",
     "crates/fictory-fake",
+    "crates/fictory-iron",
     "examples/demo",
 ]
 

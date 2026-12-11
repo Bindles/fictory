@@ -21,6 +21,7 @@ The core has no web framework and no database driver.
 | `fictory` | Factories, sequences, fixtures and the `Store` trait |
 | `fictory-derive` | `#[derive(fictory::Factory)]` |
 | `fictory-fake` | English fake values from `fake` 5.1 |
+| `fictory-iron` | The `Store` adapter for Iron's ORM |
 
 The names are checked on crates.io. They are not published yet.
 
@@ -123,6 +124,28 @@ impl Store for Db {
 
 `MemoryStore` is included for tests and examples. It does not set ids.
 
+## Iron
+
+`fictory-iron` saves records with Iron's ORM:
+
+```rust
+use fictory_iron::IronStore;
+use iron::orm::Database;
+
+let mut store = IronStore::new(Database::memory()).unwrap();
+store.register::<Post>();
+let post = PostFactory::new().create(&mut store).unwrap();
+```
+
+Register each model. Its Iron table name must equal its fictory table name.
+Iron's database is async and fictory's store is sync, so the adapter blocks
+the current thread on a private Tokio runtime. Call it from a normal thread,
+not from inside an async runtime.
+
+The adapter needs Rust 1.89, because Iron does. The other crates stay at 1.85.
+The Iron dependency is a git revision, and the Iron version used here is not
+published yet, so `fictory-iron` is not published.
+
 ## Fixtures
 
 ```toml
@@ -151,7 +174,7 @@ Publish in this order:
 
 ## Status
 
-Version 0.1. The core and faker layers work. The Iron adapter comes next.
+Version 0.1. The core, faker and Iron adapter work.
 
 ## License
 
