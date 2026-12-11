@@ -1,0 +1,21 @@
+[package]
+name = "fictory-diesel"
+description = "The Diesel adapter for fictory test factories."
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+license.workspace = true
+authors.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+publish = false
+
+[dependencies]
+diesel = "2.3"
+fictory.workspace = true
+
+[dev-dependencies]
+diesel = { version = "2.3", features = ["sqlite", "returning_clauses_for_sqlite_3_35"] }
+fictory = { workspace = true, features = ["derive"] }
+libsqlite3-sys = { version = "0.30.1", features = ["bundled"] }

@@ -10,7 +10,6 @@ use std::collections::HashMap;
 pub const DEFAULT_SEED: u64 = 0x5EED_F1C7_0A11_7E57;
 
 struct State {
-    seed: u64,
     sequences: HashMap<String, u64>,
     rng: StdRng,
 }
@@ -18,7 +17,6 @@ struct State {
 impl State {
     fn new(seed: u64) -> Self {
         Self {
-            seed,
             sequences: HashMap::new(),
             rng: StdRng::seed_from_u64(seed),
         }
@@ -32,11 +30,6 @@ thread_local! {
 /// Sets the seed for this thread and starts the sequences again at 1.
 pub fn set_seed(seed: u64) {
     STATE.with(|cell| *cell.borrow_mut() = State::new(seed));
-}
-
-/// Returns the current seed for this thread.
-pub fn seed() -> u64 {
-    STATE.with(|cell| cell.borrow().seed)
 }
 
 /// Starts again with [`DEFAULT_SEED`] and empty sequences.
@@ -88,11 +81,6 @@ impl Context<'_, '_> {
     /// `fictory-fake` uses this source. You can also use it with `rand`.
     pub fn rng(&mut self) -> &mut StdRng {
         &mut self.state.rng
-    }
-
-    /// Returns the seed of this context.
-    pub fn seed(&self) -> u64 {
-        self.state.seed
     }
 
     /// Saves one record with the store.

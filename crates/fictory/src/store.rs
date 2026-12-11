@@ -34,7 +34,7 @@ impl<T: Any + Clone> Record for T {
 }
 
 /// A model that has a factory and a table name.
-pub trait Model: Record + 'static {
+pub trait Model: Record {
     /// The table name the store uses, such as `"users"`.
     const TABLE: &'static str;
 }

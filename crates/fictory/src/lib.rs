@@ -43,9 +43,9 @@ pub mod error;
 pub mod fixtures;
 pub mod store;
 
-pub use context::{reset, seed, set_seed, with_context, Context, DEFAULT_SEED};
+pub use context::{reset, set_seed, with_context, Context, DEFAULT_SEED};
 pub use error::{Error, Result};
-pub use fixtures::Fixtures;
+pub use fixtures::{FixtureModel, FixtureSet, Fixtures};
 pub use store::{HasKey, MemoryStore, Model, Record, Store};
 
 #[cfg(feature = "derive")]

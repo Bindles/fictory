@@ -106,54 +106,13 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
 
     let values = plans.iter().map(|plan| {
         let ident = &plan.ident;
-        let model_name = model.to_string();
-        let field_name = ident.to_string();
-        let value = match &plan.kind {
-            Kind::Sequence { name, format } => quote! {
-                match self.#ident {
-                    ::std::option::Option::Some(value) => value,
-                    ::std::option::Option::None => ctx.sequence(#name, |n| ::std::format!(#format, n)),
-                }
+        let fallback = kind_default(&plan.kind, model, ident);
+        quote! {
+            #ident: match self.#ident {
+                ::std::option::Option::Some(value) => value,
+                ::std::option::Option::None => #fallback,
             },
-            Kind::Default(expr) => quote! {
-                match self.#ident {
-                    ::std::option::Option::Some(value) => value,
-                    ::std::option::Option::None => #expr,
-                }
-            },
-            Kind::With(expr) => quote! {
-                match self.#ident {
-                    ::std::option::Option::Some(value) => value,
-                    ::std::option::Option::None => (#expr)(ctx),
-                }
-            },
-            Kind::Assoc(ty) => quote! {
-                match self.#ident {
-                    ::std::option::Option::Some(value) => value,
-                    ::std::option::Option::None => ctx.create::<#ty>()?,
-                }
-            },
-            Kind::BelongsTo(ty) => quote! {
-                match self.#ident {
-                    ::std::option::Option::Some(value) => value,
-                    ::std::option::Option::None => {
-                        ::fictory::HasKey::key(&ctx.create::<#ty>()?)
-                    }
-                }
-            },
-            Kind::Required => quote! {
-                match self.#ident {
-                    ::std::option::Option::Some(value) => value,
-                    ::std::option::Option::None => return ::std::result::Result::Err(
-                        ::fictory::Error::MissingField {
-                            model: #model_name,
-                            field: #field_name,
-                        }
-                    ),
-                }
-            },
-        };
-        quote! { #ident: #value, }
+        }
     });
 
     let key_impl = match plans.iter().find(|plan| plan.primary_key) {
@@ -228,12 +187,6 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
             }
         }
 
-        impl ::std::default::Default for #builder_name {
-            fn default() -> Self {
-                Self::new()
-            }
-        }
-
         impl ::fictory::Model for #model {
             const TABLE: &'static str = #table;
         }
@@ -246,6 +199,42 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
 
         #key_impl
     })
+}
+
+/// Builds the value that a field uses when the builder has no override.
+fn kind_default(kind: &Kind, model: &syn::Ident, field: &syn::Ident) -> TokenStream2 {
+    let model_name = model.to_string();
+    let field_name = field.to_string();
+    match kind {
+        Kind::Sequence { name, format } => quote! {
+            ctx.sequence(#name, |n| ::std::format!(#format, n))
+        },
+        Kind::Default(expr) => quote! { #expr },
+        Kind::With(expr) => quote! { (#expr)(ctx) },
+        Kind::Assoc(ty) => quote! { ctx.create::<#ty>()? },
+        Kind::BelongsTo(ty) => quote! {
+            ::fictory::HasKey::key(&ctx.create::<#ty>()?)
+        },
+        Kind::Required => quote! {
+            return ::std::result::Result::Err(::fictory::Error::MissingField {
+                model: #model_name,
+                field: #field_name,
+            })
+        },
+    }
+}
+
+/// Sets the value mode of a field and rejects a second mode.
+fn set_mode(
+    meta: &syn::meta::ParseNestedMeta<'_>,
+    mode: &mut Option<Kind>,
+    kind: impl FnOnce() -> syn::Result<Kind>,
+) -> syn::Result<()> {
+    if mode.is_some() {
+        return Err(meta.error("use only one of `default`, `with`, `assoc` or `belongs_to`"));
+    }
+    *mode = Some(kind()?);
+    Ok(())
 }
 
 fn table_name(input: &DeriveInput) -> syn::Result<LitStr> {
@@ -309,37 +298,21 @@ fn plan_field(field: &Field) -> syn::Result<Plan> {
                 format = Some(meta.value()?.parse::<LitStr>()?.value());
                 Ok(())
             } else if meta.path.is_ident("default") {
-                if mode.is_some() {
-                    return Err(meta.error(
-                        "use only one of `default`, `with`, `assoc` or `belongs_to`",
-                    ));
-                }
-                mode = Some(Kind::Default(meta.value()?.parse::<Expr>()?));
-                Ok(())
+                set_mode(&meta, &mut mode, || {
+                    Ok(Kind::Default(meta.value()?.parse::<Expr>()?))
+                })
             } else if meta.path.is_ident("with") {
-                if mode.is_some() {
-                    return Err(meta.error(
-                        "use only one of `default`, `with`, `assoc` or `belongs_to`",
-                    ));
-                }
-                mode = Some(Kind::With(meta.value()?.parse::<Expr>()?));
-                Ok(())
+                set_mode(&meta, &mut mode, || {
+                    Ok(Kind::With(meta.value()?.parse::<Expr>()?))
+                })
             } else if meta.path.is_ident("assoc") {
-                if mode.is_some() {
-                    return Err(meta.error(
-                        "use only one of `default`, `with`, `assoc` or `belongs_to`",
-                    ));
-                }
-                mode = Some(Kind::Assoc(meta.value()?.parse::<Type>()?));
-                Ok(())
+                set_mode(&meta, &mut mode, || {
+                    Ok(Kind::Assoc(meta.value()?.parse::<Type>()?))
+                })
             } else if meta.path.is_ident("belongs_to") {
-                if mode.is_some() {
-                    return Err(meta.error(
-                        "use only one of `default`, `with`, `assoc` or `belongs_to`",
-                    ));
-                }
-                mode = Some(Kind::BelongsTo(meta.value()?.parse::<Type>()?));
-                Ok(())
+                set_mode(&meta, &mut mode, || {
+                    Ok(Kind::BelongsTo(meta.value()?.parse::<Type>()?))
+                })
             } else if meta.path.is_ident("primary_key") {
                 primary_key = true;
                 Ok(())
