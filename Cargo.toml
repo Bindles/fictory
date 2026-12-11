@@ -1,0 +1,30 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/fictory",
+    "crates/fictory-derive",
+    "crates/fictory-fake",
+    "examples/demo",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT"
+authors = ["Bindles"]
+keywords = ["testing", "factory", "fixtures", "test-data"]
+categories = ["development-tools::testing"]
+
+[workspace.dependencies]
+fictory = { path = "crates/fictory", version = "0.1.0", default-features = false }
+fictory-derive = { path = "crates/fictory-derive", version = "0.1.0" }
+fictory-fake = { path = "crates/fictory-fake", version = "0.1.0" }
+fake = "5.1"
+proc-macro2 = "1"
+quote = "1"
+rand = "0.10"
+serde = "1"
+syn = "2"
+thiserror = "2"
+toml = "0.8"

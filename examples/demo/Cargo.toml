@@ -1,0 +1,12 @@
+[package]
+name = "demo"
+description = "A small non-web fictory example."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+fictory = { workspace = true, features = ["derive"] }
+fictory-fake.workspace = true
