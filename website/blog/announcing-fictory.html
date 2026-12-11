@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Introducing fictory — fictory</title>
+    <meta
+      name="description"
+      content="Introducing fictory, a Rust workspace for typed factories, separate TOML fixtures and deterministic fake values."
+    />
+    <link rel="stylesheet" href="../style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="../index.html">fictory<span>.</span></a>
+        <nav aria-label="Main">
+          <a href="../docs.html">Guide</a>
+          <a href="index.html">Blog</a>
+          <a href="https://github.com/Bindles/fictory">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <article>
+        <div class="article-head">
+          <p class="eyebrow">Launch post</p>
+          <h1>Introducing fictory: factories, fixtures and faker without the tangle</h1>
+          <p class="meta">December 2026 · Bindles</p>
+        </div>
+
+        <div class="article-body">
+          <p>
+            Test data code has a habit of spreading. A helper builds a user. A
+            fixture file saves a team. A fake library fills an email. Soon the
+            test helper knows about the database, the TOML file and the random
+            seed all at once.
+          </p>
+          <p>
+            <strong>fictory</strong> is a Rust workspace that keeps those jobs
+            apart. The core builds typed factories. Fixtures are a separate
+            crate. Fake values are another separate crate. Database support is
+            a set of adapters outside the core.
+          </p>
+
+          <h2>A factory should be small</h2>
+          <p>
+            The core crate is called <code>fictory</code>. It gives a model a
+            typed builder, named sequences and a small
+            <code>Store</code> trait. It has no TOML parser, no fake data and
+            no database driver.
+          </p>
+          <pre><code>#[derive(Debug, Clone, fictory::Factory)]
+#[factory(table = "users")]
+struct User {
+    #[factory(sequence = "email", format = "user{}@example.com")]
+    email: String,
+    #[factory(default = true)]
+    active: bool,
+}
+
+let user = UserFactory::new()
+    .email("ada@example.com")
+    .create(&amp;mut store)?;</code></pre>
+          <p>
+            A field with no default is required. The builder returns the field
+            name when it is missing. Named sequences give stable unique values.
+            A <code>belongs_to</code> field creates and saves its parent first.
+          </p>
+          <p>
+            The <code>Store</code> trait is the only door to a database. That
+            keeps the core small and lets a test use a plain vector when it
+            does not need a database.
+          </p>
+
+          <h2>Fixtures are a separate crate</h2>
+          <p>
+            Stable records belong in TOML. But a factory user should not pay
+            for a TOML parser, and a fixture user should not need fake data.
+            So fixtures live in <code>fictory-fixtures</code>, a crate that
+            depends on <code>fictory</code> and nothing else in the workspace.
+          </p>
+          <pre><code>[teams.core]
+id = 0
+name = "Core"
+
+[members.ada]
+id = 0
+email = "ada@example.com"
+team_id = { ref = "teams.core" }</code></pre>
+          <p>
+            <code>seed_all</code> saves the team before the member and replaces
+            the reference with the team's key. Outside that dependency, named
+            rows are visited in name order. Cycles, unknown references and bad
+            row shapes get their own errors.
+          </p>
+          <pre><code>use fictory_fixtures::Fixtures;
+
+let fixtures = Fixtures::from_toml_str(input)?;
+let count = fixtures
+    .seed_all::&lt;(Team, Member)&gt;(&amp;mut store)?;</code></pre>
+          <p>
+            The fixtures crate has its own <code>Error</code> type. A store
+            error is wrapped, not hidden. <code>seed_all</code> decodes each
+            row just before it saves it, so a late error can leave earlier rows
+            saved. Use a transaction in the store when that matters.
+          </p>
+
+          <h2>Fake values are another crate</h2>
+          <p>
+            Fake values are useful, but they are not fixtures. They change with
+            the seed, and that is the point. They live in
+            <code>fictory-fake</code>, which depends on
+            <code>fictory</code> and not on the fixtures crate.
+          </p>
+          <pre><code>#[derive(Debug, Clone, fictory::Factory)]
+#[factory(table = "users")]
+struct User {
+    #[factory(with = fictory_fake::name)]
+    name: String,
+    #[factory(with = fictory_fake::sequenced_email)]
+    email: String,
+}</code></pre>
+          <p>
+            The same seed gives the same values. The test harness gives each
+            test its own thread, so sequences do not leak between tests.
+            <code>sequenced_email</code> is unique on one thread between
+            resets, not across threads; a database unique index is still the
+            hard guarantee.
+          </p>
+          <p>
+            Keeping faker and fixtures apart means a fixtures-only test does
+            not compile the <code>fake</code> crate, and a faker-only test does
+            not compile the TOML parser.
+          </p>
+
+          <h2>Adapters stay outside the core</h2>
+          <p>
+            The core defines <code>Store</code>. The adapters implement it:
+          </p>
+          <ul>
+            <li>
+              <code>fictory-iron</code> saves through Iron's ORM. Iron is
+              async, so the adapter blocks on a private Tokio runtime.
+            </li>
+            <li>
+              <code>fictory-sqlx</code> saves through a SQLx pool. A model
+              implements <code>SqlxModel</code> to run its insert and set its
+              key.
+            </li>
+            <li>
+              <code>fictory-diesel</code> saves through a Diesel connection. A
+              model implements <code>DieselModel</code>.
+            </li>
+          </ul>
+          <pre><code>let mut store = IronStore::new(Database::memory())?;
+store.register::&lt;Post&gt;();
+let post = PostFactory::new().create(&amp;mut store)?;</code></pre>
+          <p>
+            The adapter tests create a SQLite table, insert through a factory,
+            read the row back and force a database error. The SQLx and Diesel
+            model traits are generic over the backend, but only SQLite is
+            tested in this repository today.
+          </p>
+
+          <h2>What determinism buys</h2>
+          <p>
+            A fixed seed is the default. A failed test runs again with the same
+            data, so a failure is easier to repeat. Sequences are per thread,
+            so tests do not race each other for the same email address.
+          </p>
+          <p>
+            This is not a substitute for a database constraint. It makes the
+            test data predictable; the database still enforces uniqueness.
+          </p>
+
+          <h2>What is next</h2>
+          <p>
+            The next work is more real examples, more database coverage and a
+            first release. The crates are not on crates.io yet. The source,
+            issues and the full guide are on GitHub.
+          </p>
+          <p>
+            If you want stable rows, use <code>fictory-fixtures</code>. If you
+            want generated values, use <code>fictory-fake</code>. If you want
+            both, use both. They do not depend on each other.
+          </p>
+
+          <h2>Try it</h2>
+          <pre><code>[dependencies]
+fictory = { git = "https://github.com/Bindles/fictory" }
+fictory-fixtures = { git = "https://github.com/Bindles/fictory" }
+fictory-fake = { git = "https://github.com/Bindles/fictory" }</code></pre>
+          <p>
+            Read the <a href="../docs.html">guide</a>, browse the
+            <a href="https://github.com/Bindles/fictory">source</a>, or start
+            with the <a href="https://github.com/Bindles/fictory#readme">README</a>.
+          </p>
+        </div>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <p>fictory is MIT licensed. Version 0.1, in development.</p>
+        <p>
+          <a href="https://github.com/Bindles/fictory">GitHub</a> ·
+          <a href="../docs.html">Guide</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

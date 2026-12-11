@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Guide — fictory</title>
+    <meta
+      name="description"
+      content="A guide to fictory factories, fictory-fixtures, fictory-fake and the database adapters."
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="index.html">fictory<span>.</span></a>
+        <nav aria-label="Main">
+          <a href="docs.html">Guide</a>
+          <a href="blog/index.html">Blog</a>
+          <a href="https://github.com/Bindles/fictory">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <article>
+        <div class="article-head">
+          <p class="eyebrow">Guide</p>
+          <h1>Small pieces, clear tests.</h1>
+          <p class="meta">
+            The core has factories and sequences. Fixtures, fake values and
+            database adapters are separate crates.
+          </p>
+        </div>
+
+        <div class="article-body">
+          <h2>Install</h2>
+          <p>
+            The crates are not on crates.io yet. Use the git repository. The
+            <code>fictory</code> crate enables the derive feature by default.
+          </p>
+          <pre><code>[dependencies]
+fictory = { git = "https://github.com/Bindles/fictory" }
+fictory-fixtures = { git = "https://github.com/Bindles/fictory" }
+fictory-fake = { git = "https://github.com/Bindles/fictory" }
+serde = { version = "1", features = ["derive"] }</code></pre>
+          <p>
+            For an adapter, add <code>fictory-iron</code>,
+            <code>fictory-sqlx</code> or <code>fictory-diesel</code> the same
+            way. The adapters are not published yet.
+          </p>
+
+          <h2>Factories</h2>
+          <p>
+            Derive <code>fictory::Factory</code> on a struct with named fields.
+            The struct gets a <code>Factory</code> builder, a
+            <code>Model</code> impl and a <code>HasKey</code> impl when a field
+            has <code>primary_key</code>.
+          </p>
+          <pre><code>use fictory::MemoryStore;
+
+#[derive(Debug, Clone, fictory::Factory)]
+#[factory(table = "users")]
+struct User {
+    #[factory(sequence = "email", format = "user{}@example.com")]
+    email: String,
+    #[factory(default = true)]
+    active: bool,
+}
+
+let mut store = MemoryStore::new();
+let user = UserFactory::new()
+    .email("ada@example.com")
+    .create(&amp;mut store)?;</code></pre>
+
+          <h3>Field options</h3>
+          <ul>
+            <li>
+              <code>sequence = "name"</code>: a named counter. Use
+              <code>format</code> to shape the string.
+            </li>
+            <li><code>default = expr</code>: a Rust expression.</li>
+            <li>
+              <code>with = path</code>: call a function with the build
+              context. Closures work too.
+            </li>
+            <li>
+              <code>assoc = Type</code>: build and save a nested record.
+            </li>
+            <li>
+              <code>belongs_to = Type</code>: build and save a parent, then use
+              its key.
+            </li>
+            <li>
+              <code>primary_key</code>: mark the key that associations and
+              fixtures use.
+            </li>
+            <li>
+              No attribute: the field is required. A missing value is a
+              <code>MissingField</code> error.
+            </li>
+          </ul>
+          <p>
+            Every field has a setter. A setter takes the field type or
+            something that converts into it, such as <code>&amp;str</code> for
+            a <code>String</code>.
+          </p>
+
+          <h3>Build, create and create many</h3>
+          <p>
+            <code>build()</code> returns a record without a store.
+            <code>create(&amp;mut store)</code> saves the record and returns it.
+            <code>create_many(n, &amp;mut store)</code> saves a series with the
+            same defaults.
+          </p>
+          <pre><code>let user = UserFactory::new().build()?;
+let users = UserFactory::new().create_many(3, &amp;mut store)?;</code></pre>
+          <p>
+            A model must be <code>Clone</code> and <code>'static</code>,
+            because a store saves clones.
+          </p>
+
+          <h3>Associations</h3>
+          <pre><code>#[derive(Debug, Clone, fictory::Factory)]
+#[factory(table = "members")]
+struct Member {
+    #[factory(assoc = Team)]
+    team: Team,
+    #[factory(belongs_to = Team)]
+    team_id: u64,
+}</code></pre>
+          <p>
+            <code>assoc</code> gives the field a saved parent.
+            <code>belongs_to</code> gives the field the parent's key. A parent
+            needs a <code>primary_key</code> field for
+            <code>belongs_to</code>.
+          </p>
+
+          <h3>The memory store</h3>
+          <p>
+            <code>fictory::MemoryStore</code> keeps clones in memory. It is for
+            tests and examples. It does not set ids. Implement
+            <code>fictory::Store</code> for a real database, or use an adapter.
+          </p>
+
+          <h2>Fixtures</h2>
+          <p>
+            Fixtures are their own crate: <code>fictory-fixtures</code>. It
+            depends on <code>fictory</code> and does not depend on
+            <code>fictory-fake</code>. The core never parses TOML.
+          </p>
+
+          <h3>Array rows</h3>
+          <p>An array of tables keeps file order.</p>
+          <pre><code>[[users]]
+email = "ada@example.com"
+active = true</code></pre>
+          <pre><code>use fictory_fixtures::Fixtures;
+
+let fixtures = Fixtures::from_toml_str(input)?;
+let users: Vec&lt;User&gt; = fixtures.records::<User>("users")?;
+let count = fixtures.seed::<User>(&amp;mut store)?;</code></pre>
+
+          <h3>Named rows and references</h3>
+          <p>
+            Name a row when another row points to it. A
+            <code>{ ref = "table.name" }</code> value becomes the parent's key
+            after the store saves the parent.
+          </p>
+          <pre><code>[teams.core]
+id = 0
+name = "Core"
+
+[members.ada]
+id = 0
+email = "ada@example.com"
+team_id = { ref = "teams.core" }</code></pre>
+          <pre><code>let count = fixtures
+    .seed_all::&lt;(Team, Member)&gt;(&amp;mut store)?;</code></pre>
+          <p>
+            <code>Team</code> and <code>Member</code> derive
+            <code>serde::Deserialize</code> and <code>fictory::Factory</code>.
+            Each key field has <code>#[factory(primary_key)]</code>. The <code>id = 0</code> lines are placeholders, because the store sets
+            the key. A key field can use <code>#[serde(default)]</code>
+            instead.
+          </p>
+
+          <h3>Order and errors</h3>
+          <p>
+            <code>seed_all</code> saves a parent before its child, even when the
+            file lists the child first. Outside that dependency, named rows are
+            visited in name order and array rows in file order. Tuples of one
+            to twelve model types are supported.
+          </p>
+          <p>
+            <code>records</code> and <code>seed</code> do not resolve
+            references. A row with a reference returns an error. The crate has
+            its own <code>Error</code> type; a store error is wrapped in
+            <code>Error::Store</code>.
+          </p>
+          <p>
+            <code>seed_all</code> decodes each row just before it saves it. A
+            decode or store error can leave earlier rows saved. Use a
+            transaction in the store when seeding must be all-or-nothing.
+          </p>
+
+          <h2>Fake values</h2>
+          <p>
+            Fake values live in <code>fictory-fake</code>. It depends on
+            <code>fictory</code> and does not depend on
+            <code>fictory-fixtures</code>.
+          </p>
+          <pre><code>#[derive(Debug, Clone, fictory::Factory)]
+#[factory(table = "users")]
+struct User {
+    #[factory(with = fictory_fake::name)]
+    name: String,
+    #[factory(with = fictory_fake::sequenced_email)]
+    email: String,
+}</code></pre>
+          <p>
+            Values use the context seed, so the same seed gives the same
+            values. <code>sequenced_email</code> and
+            <code>sequenced_username</code> are unique on one thread between
+            resets, not across threads. Add a database unique index for a hard
+            guarantee.
+          </p>
+
+          <h2>Database adapters</h2>
+          <p>
+            A store adapter connects <code>fictory::Store</code> to a database.
+            The adapters live outside the core.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Adapter</th>
+                  <th>Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fictory-iron</code></td>
+                  <td>Iron database. Blocks on a private Tokio runtime.</td>
+                </tr>
+                <tr>
+                  <td><code>fictory-sqlx</code></td>
+                  <td>
+                    SQLx pool and runtime, generic over the database. A model
+                    implements <code>SqlxModel</code>.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>fictory-diesel</code></td>
+                  <td>
+                    Diesel connection, generic over the backend. A model
+                    implements <code>DieselModel</code>.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Iron</h3>
+          <pre><code>let mut store = IronStore::new(Database::memory())?;
+store.register::&lt;Post&gt;();
+let post = PostFactory::new().create(&amp;mut store)?;</code></pre>
+          <p>
+            Register each model. The Iron table name must equal the fictory
+            table name. The insert blocks on a private runtime, so call it from
+            a normal thread.
+          </p>
+
+          <h3>SQLx</h3>
+          <pre><code>let mut store = SqlxStore::new(pool, runtime);
+store.register::&lt;Post&gt;();
+let post = PostFactory::new().create(&amp;mut store)?;</code></pre>
+          <p>
+            Create the pool on the runtime that you give the store. The store
+            blocks on that runtime for each insert. A mismatch can hang.
+            Implement <code>SqlxModel&lt;DB&gt;</code> for each model to save
+            its row and set its key.
+          </p>
+
+          <h3>Diesel</h3>
+          <pre><code>let mut store = DieselStore::new(connection);
+store.register::&lt;Post&gt;();
+let post = PostFactory::new().create(&amp;mut store)?;</code></pre>
+          <p>
+            Diesel is sync. The store owns the connection. Implement
+            <code>DieselModel&lt;C&gt;</code> for each model to insert its row
+            and set its key.
+          </p>
+          <p>
+            The adapter tests use SQLite. The SQLx and Diesel model traits are
+            generic over the backend; only SQLite is tested in this repository.
+          </p>
+
+          <h2>Determinism</h2>
+          <pre><code>fictory::set_seed(7); // resets the seed and the sequences
+fictory::reset();     // returns to the default seed</code></pre>
+          <p>
+            The seed and the sequences live in the current thread. The Rust
+            test harness gives each test its own thread, so tests do not share
+            sequences. A fixed seed is the default, so a failed test runs with
+            the same data again.
+          </p>
+
+          <h2>MSRV</h2>
+          <p>
+            The core, fixtures and faker crates need Rust 1.85. The database
+            adapters need Rust 1.89. The CI workflow tests both versions.
+          </p>
+
+          <h2>More</h2>
+          <ul>
+            <li>
+              <a href="https://github.com/Bindles/fictory/blob/main/crates/fictory-fixtures/README.md">
+                Fixtures guide
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/Bindles/fictory/blob/main/crates/fictory-fake/README.md">
+                Fake values guide
+              </a>
+            </li>
+            <li>
+              <a href="https://github.com/Bindles/fictory">Source and issues</a>
+            </li>
+            <li>
+              <a href="blog/announcing-fictory.html">Launch post</a>
+            </li>
+          </ul>
+        </div>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <p>fictory is MIT licensed. Version 0.1, in development.</p>
+        <p>
+          <a href="https://github.com/Bindles/fictory">GitHub</a> ·
+          <a href="blog/index.html">Blog</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

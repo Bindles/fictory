@@ -1,10 +1,14 @@
-//! Test data factories and fixtures for Rust.
+//! Test data factories for Rust.
 //!
-//! Fictory has three layers:
+//! Fictory has a small core and separate crates:
 //!
-//! - This crate: factories, sequences, fixtures and a [`Store`] seam.
+//! - This crate: factories, sequences and a [`Store`] seam.
 //! - `fictory-derive`: the `#[derive(fictory::Factory)]` macro.
+//! - `fictory-fixtures`: TOML fixtures.
 //! - `fictory-fake`: optional fake values from the `fake` crate.
+//!
+//! Fixtures and fake values are separate crates. Neither depends on the
+//! other, and the core has no TOML parser and no fake data.
 //!
 //! The core crate knows nothing about a web framework or a database. A store
 //! adapter connects it to Iron, SQLx, Diesel or any other data layer.
@@ -40,12 +44,10 @@
 
 pub mod context;
 pub mod error;
-pub mod fixtures;
 pub mod store;
 
 pub use context::{reset, set_seed, with_context, Context, DEFAULT_SEED};
 pub use error::{Error, Result};
-pub use fixtures::{FixtureModel, FixtureSet, Fixtures};
 pub use store::{HasKey, MemoryStore, Model, Record, Store};
 
 #[cfg(feature = "derive")]

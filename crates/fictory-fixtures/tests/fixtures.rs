@@ -1,4 +1,5 @@
-use fictory::{Fixtures, MemoryStore, Model, Record, Store};
+use fictory::{MemoryStore, Model, Record, Store};
+use fictory_fixtures::{Error, Fixtures};
 
 #[derive(Debug, Clone, PartialEq, serde::Deserialize, fictory::Factory)]
 #[factory(table = "users")]
@@ -167,7 +168,7 @@ team_id = { ref = "teams.second" }
     // Array rows have no name, so a row cannot point to them.
     assert!(matches!(
         error,
-        fictory::Error::UnknownFixtureRef { target, .. } if target == "teams.second"
+        Error::UnknownFixtureRef { target, .. } if target == "teams.second"
     ));
 }
 
@@ -188,7 +189,7 @@ team_id = { ref = 3 }
 
     assert!(matches!(
         error,
-        fictory::Error::InvalidFixtureRef { row, field }
+        Error::InvalidFixtureRef { row, field }
             if row == "members.ada" && field == "team_id"
     ));
 }
@@ -210,7 +211,7 @@ team_id = { ref = "teams.missing" }
 
     assert!(matches!(
         error,
-        fictory::Error::UnknownFixtureRef { row, target }
+        Error::UnknownFixtureRef { row, target }
             if row == "members.ada" && target == "teams.missing"
     ));
 }
@@ -234,7 +235,7 @@ team_id = { ref = "members.a" }
         .seed_all::<(Team, Member)>(&mut Db::default())
         .unwrap_err();
 
-    assert!(matches!(error, fictory::Error::FixtureRefCycle { .. }));
+    assert!(matches!(error, Error::FixtureRefCycle { .. }));
 }
 
 #[test]
@@ -246,7 +247,7 @@ fn missing_model_type_is_an_error() {
 
     assert!(matches!(
         error,
-        fictory::Error::NoFixtureType { table } if table == "teams"
+        Error::NoFixtureType { table } if table == "teams"
     ));
 }
 
@@ -260,7 +261,7 @@ fn loads_a_fixture_file() {
 
     std::fs::remove_file(&path).unwrap();
     let error = Fixtures::from_toml_file(&path).unwrap_err();
-    assert!(matches!(error, fictory::Error::FixtureFile { .. }));
+    assert!(matches!(error, Error::FixtureFile { .. }));
 }
 
 #[test]
@@ -270,7 +271,7 @@ fn unknown_table_is_an_error() {
 
     assert!(matches!(
         error,
-        fictory::Error::UnknownTable(table) if table == "posts"
+        Error::UnknownTable(table) if table == "posts"
     ));
 }
 
@@ -280,7 +281,7 @@ fn bad_shape_is_an_error() {
 
     assert!(matches!(
         error,
-        fictory::Error::FixtureShape { table } if table == "users"
+        Error::FixtureShape { table } if table == "users"
     ));
 }
 
@@ -298,7 +299,7 @@ email = "ada@example.com"
 
     assert!(matches!(
         error,
-        fictory::Error::FixtureRow { row, .. } if row == "users row 1"
+        Error::FixtureRow { row, .. } if row == "users row 1"
     ));
 }
 
@@ -309,7 +310,7 @@ fn named_decode_error_names_the_row() {
 
     assert!(matches!(
         error,
-        fictory::Error::FixtureRow { row, .. } if row == "teams.core"
+        Error::FixtureRow { row, .. } if row == "teams.core"
     ));
 }
 
@@ -320,7 +321,7 @@ fn records_does_not_resolve_references() {
 
     assert!(matches!(
         error,
-        fictory::Error::FixtureRefUnresolved { row } if row == "members.ada"
+        Error::FixtureRefUnresolved { row } if row == "members.ada"
     ));
 }
 
@@ -328,5 +329,28 @@ fn records_does_not_resolve_references() {
 fn bad_toml_is_an_error() {
     let error = Fixtures::from_toml_str("[[users]").unwrap_err();
 
-    assert!(matches!(error, fictory::Error::InvalidToml { .. }));
+    assert!(matches!(error, Error::InvalidToml { .. }));
+}
+
+#[test]
+fn store_errors_are_wrapped() {
+    struct Reject;
+
+    impl Store for Reject {
+        fn insert(&mut self, table: &'static str, _: &mut dyn Record) -> fictory::Result<()> {
+            Err(fictory::Error::Store {
+                table,
+                message: "rejected".to_owned(),
+            })
+        }
+    }
+
+    let fixtures = Fixtures::from_toml_str(FIXTURES).unwrap();
+    let error = fixtures.seed::<User>(&mut Reject).unwrap_err();
+
+    assert!(matches!(
+        error,
+        Error::Store(fictory::Error::Store { table, message })
+            if table == "users" && message == "rejected"
+    ));
 }

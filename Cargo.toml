@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/fictory",
     "crates/fictory-derive",
+    "crates/fictory-fixtures",
     "crates/fictory-fake",
     "crates/fictory-iron",
     "crates/fictory-sqlx",

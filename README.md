@@ -1,38 +1,77 @@
 # fictory
 
-Test data factories and fixtures for Rust.
+[![CI](https://github.com/Bindles/fictory/actions/workflows/ci.yml/badge.svg)](https://github.com/Bindles/fictory/actions/workflows/ci.yml)
 
-`fictory` brings the useful parts of Rails `factory_bot` and fixtures to Rust:
+Test data factories, TOML fixtures and fake values for Rust.
 
-- Typed factories with per-field overrides.
-- Named sequences for unique values, such as email.
+Fictory is a workspace of small crates. The core builds typed factories and
+sequence values. Fixtures, fake values and database adapters are separate
+crates, so a test only pays for what it uses.
+
+- Typed factory builders with per-field overrides.
+- Named sequences for stable unique values.
 - Foreign-key associations that create the parent record.
-- TOML fixtures, with named rows and foreign-key references.
-- A small `Store` trait, so the core works with Iron, SQLx, Diesel or a plain
-  `Vec`.
-- Optional fake values from the `fake` crate, with a fixed seed.
+- TOML fixtures with named rows and references, in `fictory-fixtures`.
+- English fake values, in `fictory-fake`.
+- `Store` adapters for Iron, SQLx and Diesel.
+- Deterministic seeds and sequences per thread.
 
-The core has no web framework and no database driver.
+The core has no web framework, no database driver, no TOML parser and no fake
+data.
 
 ## Crates
 
 | Crate | Role |
 | --- | --- |
-| `fictory` | Factories, sequences, fixtures and the `Store` trait |
+| `fictory` | Factories, sequences and the `Store` trait |
 | `fictory-derive` | `#[derive(fictory::Factory)]` |
+| `fictory-fixtures` | TOML fixtures with named rows and references |
 | `fictory-fake` | English fake values from `fake` 5.1 |
 | `fictory-iron` | The `Store` adapter for Iron's ORM |
 | `fictory-sqlx` | The `Store` adapter for SQLx |
 | `fictory-diesel` | The `Store` adapter for Diesel |
 
-The names are checked on crates.io. They are not published yet.
+`fictory-fixtures` and `fictory-fake` are separate crates. Neither depends on
+the other.
 
-## Example
+## Install
+
+The crates are not on crates.io yet. Use the git repository:
+
+```toml
+[dependencies]
+fictory = { git = "https://github.com/Bindles/fictory" }
+```
+
+The `fictory` crate enables the derive feature by default.
+
+For fixtures, add the fixtures crate and `serde` for the model:
+
+```toml
+fictory-fixtures = { git = "https://github.com/Bindles/fictory" }
+serde = { version = "1", features = ["derive"] }
+```
+
+For fake values:
+
+```toml
+fictory-fake = { git = "https://github.com/Bindles/fictory" }
+```
+
+For a database adapter:
+
+```toml
+fictory-sqlx = { git = "https://github.com/Bindles/fictory" }
+```
+
+The adapters are not published. The Iron adapter uses Iron from git.
+
+## Factories
 
 ```rust
 use fictory::MemoryStore;
 
-#[derive(Debug, Clone, serde::Deserialize, fictory::Factory)]
+#[derive(Debug, Clone, fictory::Factory)]
 #[factory(table = "users")]
 struct User {
     #[factory(sequence = "email", format = "user{}@example.com")]
@@ -53,7 +92,7 @@ assert_eq!(store.count("users"), 1);
 
 A model must be `Clone` and `'static`, because a store saves clones.
 
-## Field options
+### Field options
 
 - `#[factory(sequence = "name")]`: a named counter, as a `String`. Add
   `format = "...{}..."` to shape the value.
@@ -62,9 +101,107 @@ A model must be `Clone` and `'static`, because a store saves clones.
 - `#[factory(assoc = Type)]`: build and save a `Type` for a nested field.
 - `#[factory(belongs_to = Type)]`: build and save a parent and use its key for
   a foreign-key field.
-- `#[factory(primary_key)]`: marks the field that `belongs_to` reads. Give the
-  field a default, usually `0`; the store sets the real value on insert.
+- `#[factory(primary_key)]`: marks the field that `belongs_to` reads and that
+  fixtures use for references. Give the field a default, usually `0`; the
+  store sets the real value on insert.
 - No attribute: the value is required. `build` returns `MissingField`.
+
+## Fixtures
+
+`fictory-fixtures` is a separate crate. It depends on `fictory` and does not
+depend on `fictory-fake`.
+
+Rows with no references use an array of tables:
+
+```toml
+[[users]]
+email = "ada@example.com"
+active = true
+```
+
+```rust
+use fictory_fixtures::Fixtures;
+
+let fixtures = Fixtures::from_toml_str(input)?;
+fixtures.seed::<User>(&mut store)?;
+```
+
+Name a row when another row points to it:
+
+```toml
+[teams.core]
+id = 0
+name = "Core"
+
+[members.ada]
+id = 0
+email = "ada@example.com"
+team_id = { ref = "teams.core" }
+```
+
+```rust
+let count = fixtures.seed_all::<(Team, Member)>(&mut store)?;
+```
+
+`seed_all` saves the parent before the child and replaces the reference with
+the parent's key. `Team` and `Member` derive `serde::Deserialize` and
+`fictory::Factory`, and each key field has `#[factory(primary_key)]`. A row
+has every field of the model. The `id = 0` lines are placeholders, because the
+store sets the key.
+
+`seed_all` saves a parent before its child, even when the file lists the
+child first. Outside that dependency, named rows are visited in name order
+and array rows in file order. A table in the file with no type in the tuple
+is an error. Tuples of one to twelve model types are supported.
+
+`records` and `seed` do not resolve references. A row with a reference returns
+an error; use `seed_all`.
+
+`fictory-fixtures` has its own `Error` type. A store error is wrapped in
+`Error::Store`. `seed_all` decodes each row just before it saves it, so a
+decode or store error can leave earlier rows saved. Use a transaction in the
+store when seeding must be all-or-nothing.
+
+See [`crates/fictory-fixtures/README.md`](crates/fictory-fixtures/README.md)
+for the full fixture guide.
+
+## Fake values
+
+`fictory-fake` is a separate crate. It depends on `fictory` and does not
+depend on `fictory-fixtures`.
+
+```rust
+#[derive(Debug, Clone, fictory::Factory)]
+#[factory(table = "users")]
+struct User {
+    #[factory(with = fictory_fake::name)]
+    name: String,
+    #[factory(with = fictory_fake::sequenced_email)]
+    email: String,
+}
+```
+
+Values use the `fictory` context seed, so the same seed gives the same values.
+`sequenced_email` and `sequenced_username` are unique on one thread between
+resets, not across threads. Add a database unique index for a hard guarantee.
+
+## Stores and adapters
+
+Implement `fictory::Store` for your data layer. The derive implements
+`fictory::Model` for you.
+
+| Store | Crate | Notes |
+| --- | --- | --- |
+| `MemoryStore` | `fictory` | For tests and examples. It does not set ids. |
+| `IronStore` | `fictory-iron` | Iron database, blocked on a private Tokio runtime |
+| `SqlxStore` | `fictory-sqlx` | SQLx pool and runtime, generic over the database |
+| `DieselStore` | `fictory-diesel` | Diesel connection, generic over the backend |
+
+The Iron, SQLx and Diesel tests use SQLite. The SQLx and Diesel model traits
+are generic over the backend, but only SQLite is tested in this repository.
+
+See the crate README for each adapter. The SQLx and Diesel stores are not
+transaction-aware; use a custom store for all-or-nothing seeding.
 
 ## Determinism
 
@@ -79,177 +216,58 @@ The same seed makes the same fake values. A fixed seed is the default, so a
 failed test runs with the same data again. The Rust test harness gives each
 test its own thread, so tests do not share sequences.
 
-## Stores
+## Design
 
-Implement `fictory::Store` for your data layer. The derive implements
-`fictory::Model` for you; the manual impl below shows the shape.
+- The core is small: factories, sequences and the `Store` trait.
+- Fixtures are opt-in in `fictory-fixtures`.
+- Fake values are opt-in in `fictory-fake`.
+- Database adapters are opt-in and live outside the core.
+- The core has no TOML parser, no fake data and no database driver.
 
-```rust
-use fictory::{Record, Store};
+This keeps a factory-only test free of fixture and faker dependencies.
 
-#[derive(Debug, Clone)]
-struct User {
-    id: u64,
-    email: String,
-}
+## Development
 
-impl fictory::Model for User {
-    const TABLE: &'static str = "users";
-}
+The workspace uses Rust 1.89 for the adapters and Rust 1.85 for the core,
+fixtures and faker crates.
 
-struct Db {
-    users: Vec<User>,
-    next_id: u64,
-}
-
-impl Store for Db {
-    fn insert(&mut self, table: &'static str, record: &mut dyn Record) -> fictory::Result<()> {
-        match table {
-            "users" => {
-                let user = record
-                    .as_any_mut()
-                    .downcast_mut::<User>()
-                    .expect("users row");
-                self.next_id += 1;
-                user.id = self.next_id;
-                self.users.push(user.clone());
-                Ok(())
-            }
-            other => Err(fictory::Error::Store {
-                table: other,
-                message: "unknown table".to_owned(),
-            }),
-        }
-    }
-}
+```text
+cargo +1.89.0 fmt --all --check
+cargo +1.89.0 clippy --workspace --all-targets --locked -- -D warnings
+cargo +1.89.0 test --workspace --locked
+cargo +1.85.0 test -p fictory -p fictory-fixtures -p fictory-fake --locked
 ```
 
-`MemoryStore` is included for tests and examples. It does not set ids.
+The CI workflow runs the same commands on pushes to `main` and on pull
+requests.
 
-## Iron
+## Documentation
 
-`fictory-iron` saves records with Iron's ORM:
-
-```rust
-use fictory_iron::IronStore;
-use iron::orm::Database;
-
-let mut store = IronStore::new(Database::memory()).unwrap();
-store.register::<Post>();
-let post = PostFactory::new().create(&mut store).unwrap();
-```
-
-Register each model. Its Iron table name must equal its fictory table name.
-Iron's database is async and fictory's store is sync, so the adapter blocks
-the current thread on a private Tokio runtime. Call it from a normal thread,
-not from inside an async runtime.
-
-The adapters need Rust 1.89. The core crates stay at 1.85. The Iron dependency
-is a git revision, and the Iron version used here is not published yet, so
-`fictory-iron` is not published.
-
-## SQLx
-
-`fictory-sqlx` saves records with SQLx. SQLx is async, so give the store a pool
-and the Tokio runtime that the pool uses:
-
-```rust
-use fictory_sqlx::SqlxStore;
-
-let mut store = SqlxStore::new(pool, runtime);
-store.register::<Post>();
-let post = PostFactory::new().create(&mut store).unwrap();
-```
-
-Each model implements `SqlxModel<DB>`, which saves the row and sets its key.
-The crate README shows a SQLite model. The store blocks on each insert, so
-call it from a normal thread. Create the pool on the same runtime.
-
-## Diesel
-
-`fictory-diesel` saves records with Diesel. Diesel is sync, so the store owns
-the connection:
-
-```rust
-use fictory_diesel::DieselStore;
-
-let mut store = DieselStore::new(connection);
-store.register::<Post>();
-let post = PostFactory::new().create(&mut store).unwrap();
-```
-
-Each model implements `DieselModel<C>`, which inserts the row and sets its key.
-The crate README shows a SQLite model. After a factory run, use
-`store.connection()` or `store.connection_mut()` for queries.
-
-The adapter tests use SQLite. The traits are generic, but only SQLite is
-tested in this repository.
-
-## Fixtures
-
-Rows with no references use an array of tables:
-
-```toml
-[[users]]
-email = "ada@example.com"
-active = true
-```
-
-```rust
-let fixtures = fictory::Fixtures::from_toml_str(input).unwrap();
-fixtures.seed::<User>(&mut store).unwrap();
-```
-
-Name a row when another row points to it. A `{ ref = "table.name" }` value
-becomes the parent's key after the store saves the parent:
-
-```toml
-[teams.core]
-id = 0
-name = "Core"
-
-[members.ada]
-id = 0
-email = "ada@example.com"
-team_id = { ref = "teams.core" }
-```
-
-A row has every field of the model. The `id = 0` lines are placeholders,
-because the store sets the key. You can also add `#[serde(default)]` to a
-key field.
-
-```rust
-let count = fixtures.seed_all::<(Team, Member)>(&mut store).unwrap();
-```
-
-`Team` and `Member` derive `serde::Deserialize` and `fictory::Factory`, and
-each `id` field has `#[factory(primary_key)]`.
-
-`seed_all` saves parents before children, even when the file lists the child
-table first. Named rows are saved in name order, so ids follow the names.
-Array rows keep file order. The key from `#[factory(primary_key)]` fills each
-reference. A table in the file with no type in the tuple is an error.
-
-`seed::<T>` and `records::<T>` do not resolve references.
-
-Fixtures are static, so a change to `fake` cannot change them. `seed_all`
-decodes each row just before it saves it. A decode or store error can still
-leave earlier rows saved, so use a transaction in the store when seeding must
-be all-or-nothing.
+- [Website](website/index.html)
+- [Guide](website/docs.html)
+- [Blog: Introducing fictory](website/blog/announcing-fictory.html)
+- Crate READMEs: [`fictory`](crates/fictory/README.md),
+  [`fictory-fixtures`](crates/fictory-fixtures/README.md),
+  [`fictory-fake`](crates/fictory-fake/README.md),
+  [`fictory-iron`](crates/fictory-iron/README.md),
+  [`fictory-sqlx`](crates/fictory-sqlx/README.md),
+  [`fictory-diesel`](crates/fictory-diesel/README.md)
 
 ## Publishing
 
-Publish in this order:
+Publish the core crates in this order:
 
 1. `cargo publish -p fictory-derive`
 2. `cargo publish -p fictory`
-3. `cargo publish -p fictory-fake`
+3. `cargo publish -p fictory-fixtures`
+4. `cargo publish -p fictory-fake`
 
 The adapters are not published yet.
 
 ## Status
 
-Version 0.1. The core, faker and the Iron, SQLx and Diesel adapters work.
+Version 0.1. The core, fixtures, faker and the Iron, SQLx and Diesel adapters
+work.
 
 ## License
 

@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>fictory — test data that stays honest</title>
+    <meta
+      name="description"
+      content="fictory is a Rust workspace for typed test factories, TOML fixtures, fake values and database adapters."
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="index.html">fictory<span>.</span></a>
+        <nav aria-label="Main">
+          <a href="docs.html">Guide</a>
+          <a href="blog/index.html">Blog</a>
+          <a href="https://github.com/Bindles/fictory">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="wrap hero-grid">
+          <div>
+            <p class="eyebrow">Rust test data, without the tangle</p>
+            <h1>Factories that stay out of the way.</h1>
+            <p class="lead">
+              Typed factory builders, deterministic sequences and a small store
+              seam. Fixtures, fake values and database adapters live in
+              separate crates, so a test only pays for what it uses.
+            </p>
+            <div class="actions">
+              <a class="button" href="docs.html">Read the guide</a>
+              <a class="button secondary" href="https://github.com/Bindles/fictory">
+                View on GitHub
+              </a>
+            </div>
+          </div>
+
+          <div class="code-card" aria-label="Factory example">
+            <div class="bar" aria-hidden="true">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+            </div>
+            <pre><code>#[derive(Debug, Clone, fictory::Factory)]
+#[factory(table = "users")]
+struct User {
+    #[factory(sequence = "email", format = "user{}@example.com")]
+    email: String,
+    #[factory(default = true)]
+    active: bool,
+}
+
+let user = UserFactory::new()
+    .email("ada@example.com")
+    .create(&amp;mut store)?;
+
+assert_eq!(user.email, "ada@example.com");</code></pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="section alt">
+        <div class="wrap">
+          <div class="section-head">
+            <h2>A small core. Opt-in layers.</h2>
+            <p>
+              The core knows about factories, sequences and the
+              <code>Store</code> trait. It has no TOML parser, no fake data and
+              no database driver.
+            </p>
+          </div>
+
+          <div class="grid">
+            <div class="card">
+              <span class="tag">Core</span>
+              <h3>Typed builders</h3>
+              <p>
+                A derive macro gives every model a builder with per-field
+                overrides. Missing values fail at build time, with the field
+                name.
+              </p>
+            </div>
+            <div class="card">
+              <span class="tag">Core</span>
+              <h3>Named sequences</h3>
+              <p>
+                Emails, slugs and other unique values come from named counters.
+                The same seed gives the same values on each run.
+              </p>
+            </div>
+            <div class="card">
+              <span class="tag">Core</span>
+              <h3>Associations</h3>
+              <p>
+                An association creates its parent and saves it first. A
+                <code>belongs_to</code> field uses the parent key.
+              </p>
+            </div>
+            <div class="card">
+              <span class="tag">Separate crate</span>
+              <h3>TOML fixtures</h3>
+              <p>
+                Stable rows live in <code>fictory-fixtures</code>. Named rows
+                can point to each other with
+                <code>{ ref = "teams.core" }</code>.
+              </p>
+            </div>
+            <div class="card">
+              <span class="tag">Separate crate</span>
+              <h3>Fake values</h3>
+              <p>
+                <code>fictory-fake</code> adds English names, words and
+                emails. It does not depend on the fixtures crate.
+              </p>
+            </div>
+            <div class="card">
+              <span class="tag">Separate crates</span>
+              <h3>Store adapters</h3>
+              <p>
+                Save through Iron, SQLx or Diesel. The core stays free of
+                <code>tokio</code> and database drivers.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="wrap">
+          <div class="section-head">
+            <h2>The crates</h2>
+            <p>Each crate has one job. Fixtures and faker never depend on each other.</p>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Crate</th>
+                  <th>Role</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fictory</code></td>
+                  <td>Factories, sequences and the <code>Store</code> trait</td>
+                </tr>
+                <tr>
+                  <td><code>fictory-derive</code></td>
+                  <td><code>#[derive(fictory::Factory)]</code></td>
+                </tr>
+                <tr>
+                  <td><code>fictory-fixtures</code></td>
+                  <td>TOML fixtures with named rows and references</td>
+                </tr>
+                <tr>
+                  <td><code>fictory-fake</code></td>
+                  <td>English fake values from <code>fake</code> 5.1</td>
+                </tr>
+                <tr>
+                  <td><code>fictory-iron</code></td>
+                  <td>The <code>Store</code> adapter for Iron's ORM</td>
+                </tr>
+                <tr>
+                  <td><code>fictory-sqlx</code></td>
+                  <td>The <code>Store</code> adapter for SQLx</td>
+                </tr>
+                <tr>
+                  <td><code>fictory-diesel</code></td>
+                  <td>The <code>Store</code> adapter for Diesel</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="section alt">
+        <div class="wrap">
+          <div class="section-head">
+            <h2>Fixtures, when you want them</h2>
+            <p>
+              Keep stable records in TOML. References become keys after the
+              store saves the parent. Use <code>seed_all</code> when rows point
+              to each other.
+            </p>
+          </div>
+
+          <div class="code-card">
+            <div class="bar" aria-hidden="true">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+            </div>
+            <pre><code>[teams.core]
+id = 0
+name = "Core"
+
+[members.ada]
+id = 0
+email = "ada@example.com"
+team_id = { ref = "teams.core" }
+
+# Rust
+let count = fixtures
+    .seed_all::&lt;(Team, Member)&gt;(&amp;mut store)?;</code></pre>
+          </div>
+
+          <div class="callout">
+            <p>
+              The fixtures crate has its own error type and its own tests. The
+              core never parses TOML. Read the
+              <a href="https://github.com/Bindles/fictory/blob/main/crates/fictory-fixtures/README.md">fixtures guide</a>.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="wrap">
+          <div class="section-head">
+            <h2>Get started</h2>
+            <p>The crates are not on crates.io yet. Use the git repository.</p>
+          </div>
+
+          <div class="code-card">
+            <div class="bar" aria-hidden="true">
+              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+            </div>
+            <pre><code># Cargo.toml
+[dependencies]
+fictory = { git = "https://github.com/Bindles/fictory" }
+fictory-fixtures = { git = "https://github.com/Bindles/fictory" }
+fictory-fake = { git = "https://github.com/Bindles/fictory" }
+serde = { version = "1", features = ["derive"] }</code></pre>
+          </div>
+
+          <div class="actions" style="margin-top: 24px">
+            <a class="button" href="docs.html">Read the guide</a>
+            <a class="button secondary" href="blog/announcing-fictory.html">
+              Read the launch post
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <p>fictory is MIT licensed. Version 0.1, in development.</p>
+        <p>
+          <a href="https://github.com/Bindles/fictory">GitHub</a> ·
+          <a href="blog/index.html">Blog</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,12 +1,12 @@
 [package]
 name = "fictory"
-description = "Test data factories and TOML fixtures for Rust, with deterministic sequences."
+description = "Test data factories for Rust, with deterministic sequences."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
-keywords.workspace = true
+keywords = ["testing", "factory", "test-data"]
 categories.workspace = true
 documentation = "https://docs.rs/fictory"
 readme = "README.md"
@@ -18,9 +18,4 @@ derive = ["dep:fictory-derive"]
 [dependencies]
 fictory-derive = { workspace = true, optional = true }
 rand.workspace = true
-serde.workspace = true
 thiserror.workspace = true
-toml.workspace = true
-
-[dev-dependencies]
-serde = { workspace = true, features = ["derive"] }

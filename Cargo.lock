@@ -470,9 +470,7 @@ version = "0.1.0"
 dependencies = [
  "fictory-derive",
  "rand",
- "serde",
  "thiserror",
- "toml",
 ]
 
 [[package]]
@@ -499,6 +497,16 @@ version = "0.1.0"
 dependencies = [
  "fake",
  "fictory",
+]
+
+[[package]]
+name = "fictory-fixtures"
+version = "0.1.0"
+dependencies = [
+ "fictory",
+ "serde",
+ "thiserror",
+ "toml",
 ]
 
 [[package]]

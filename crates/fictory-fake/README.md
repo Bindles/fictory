@@ -2,6 +2,8 @@
 
 English fake values for `fictory` factories, powered by `fake` 5.1.
 
+This crate is separate from `fictory-fixtures`. It depends on `fictory` only.
+
 ```rust
 #[derive(Debug, Clone, fictory::Factory)]
 #[factory(table = "users")]

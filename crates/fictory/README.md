@@ -1,6 +1,6 @@
 # fictory
 
-Typed test data factories and TOML fixtures for Rust.
+Typed test data factories for Rust.
 
 ```rust
 use fictory::MemoryStore;
@@ -20,32 +20,18 @@ assert_eq!(user.email, "user1@example.com");
 assert_eq!(store.count("users"), 1);
 ```
 
-The core is framework-agnostic. Implement `fictory::Store` for your database
-or ORM. The workspace also has `fictory-derive` (the derive macro),
-`fictory-fake` (fake values from `fake` 5.1), and adapters for Iron, SQLx and
-Diesel.
+The core has factories, sequences and the `Store` trait. It has no database
+driver, no TOML parser and no fake data. Seeds and sequences are per thread.
 
-A model must be `Clone` and `'static`. Seeds and sequences are per thread.
+## Related crates
 
-## Fixtures
+- `fictory-derive`: the derive macro, enabled by this crate's `derive` feature.
+- `fictory-fixtures`: TOML fixtures with named rows and references.
+- `fictory-fake`: fake values from `fake` 5.1.
+- `fictory-iron`, `fictory-sqlx`, `fictory-diesel`: `Store` adapters.
 
-```toml
-[teams.core]
-id = 0
-name = "Core"
-
-[members.ada]
-id = 0
-email = "ada@example.com"
-team_id = { ref = "teams.core" }
-```
-
-Each row has every field of the model. An `id = 0` line is a placeholder
-when the store sets the key.
-
-`Fixtures::seed_all::<(Team, Member)>(&mut store)` saves a parent before its
-children and fills each `{ ref = ... }` with the parent's key. Rows with no
-references still use `[[table]]` arrays and `Fixtures::seed::<T>`.
+Fixtures and fake values are separate crates. They do not depend on each
+other.
 
 ## License
 
