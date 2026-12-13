@@ -4,6 +4,8 @@
 
 Test data factories, TOML fixtures and fake values for Rust.
 
+Part of [#rustports](https://github.com/Bindles/bindles#rust-ports-rustports).
+
 Fictory is a workspace of small crates. The core builds typed factories and
 sequence values. Fixtures, fake values and database adapters are separate
 crates, so a test only pays for what it uses.
