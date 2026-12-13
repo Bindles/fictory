@@ -68,6 +68,12 @@ fictory-sqlx = { git = "https://github.com/Bindles/fictory" }
 
 The adapters are not published. The Iron adapter uses Iron from git.
 
+> **When the crates are published.** On crates.io the same dependencies take a
+> version: `fictory = "0.1.0"`, `fictory-fixtures = "0.1.0"`,
+> `fictory-fake = "0.1.0"` and `fictory-derive = "0.1.0"` instead of
+> `git = "..."`. The exact lines to change are in the
+> [release checklist](https://github.com/Bindles/bindles/blob/main/RELEASE.md).
+
 ## Factories
 
 ```rust

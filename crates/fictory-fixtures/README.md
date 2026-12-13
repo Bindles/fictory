@@ -15,6 +15,11 @@ fictory-fixtures = { git = "https://github.com/Bindles/fictory" }
 serde = { version = "1", features = ["derive"] }
 ```
 
+> **When the crate is published.** On crates.io the same dependency takes a
+> version: `fictory-fixtures = "0.1.0"` instead of `git = "..."`. The exact
+> lines to change are in the
+> [release checklist](https://github.com/Bindles/bindles/blob/main/RELEASE.md).
+
 ## Rows without references
 
 An array of tables keeps file order:

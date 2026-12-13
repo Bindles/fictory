@@ -17,6 +17,8 @@ edition = "2021"
 rust-version = "1.85"
 license = "MIT"
 authors = ["Bindles"]
+repository = "https://github.com/Bindles/fictory"
+homepage = "https://rust-ports-bnb0zs.freebuff.site/fictory"
 keywords = ["testing", "factory", "fixtures", "test-data"]
 categories = ["development-tools::testing"]
 
